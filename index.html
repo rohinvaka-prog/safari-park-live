@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Safari Park live guide</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231463e0'/%3E%3Cpath d='M16 6l8 19-8-4-8 4z' fill='%23fff'/%3E%3C/svg%3E">
+<meta name="description" content="Live walking map and voice directions for the San Diego Zoo Safari Park. Unofficial.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap">
+<style>
+:root{color-scheme:light dark;--paper:light-dark(#ffffff,#14181a);--ink:light-dark(#14201a,#f2f5f1);--soft:light-dark(#4b5a51,#b4beb6);--well:light-dark(#ebefe8,#2b3236);--blue:light-dark(#1463e0,#2f7bf0);--link:light-dark(#0f55c4,#8bb8ff);--red:light-dark(#b01c19,#ff9d94);--land:light-dark(#cfe3bf,#1d2f24)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{height:100%}body{margin:0;overflow:hidden;background:var(--land);color:var(--ink);font:500 16px/1.4 Figtree,system-ui,sans-serif}
+button,input{font:inherit;color:inherit;border:0}button{cursor:pointer;-webkit-tap-highlight-color:transparent}
+svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body data-mic="idle" data-gps="off">
+<style>
+#map{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
+#top{position:fixed;top:calc(10px + env(safe-area-inset-top));left:12px;right:12px;display:flex;justify-content:space-between;gap:10px;pointer-events:none}
+#top>*{pointer-events:auto}
+#spots{display:flex;align-items:center;gap:9px;min-height:44px;padding:0 16px 0 13px;border-radius:22px;background:var(--paper);font-weight:700}
+#spots::before{content:"";flex:none;width:14px;height:14px;border-radius:50%;background:#1463e0;box-shadow:0 0 0 3px light-dark(#c9dcfa,#294a78)}
+#spots em{font-style:normal;font-weight:600;color:var(--link)}
+.round{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--paper)}
+#sound[aria-pressed=false] .wave{display:none}#sound[aria-pressed=true] .cut{display:none}
+#keys{position:fixed;right:12px;top:calc(66px + env(safe-area-inset-top));display:grid;gap:8px}
+#spot{position:fixed;display:grid;gap:8px;padding:12px;border-radius:16px;background:var(--paper);font-weight:700}
+#spot div{display:flex;gap:8px}#spot button{min-height:44px;padding:0 16px;border-radius:22px;background:var(--well);font-weight:700}#spot #spotgo{background:var(--blue);color:#fff}
+</style>
+<canvas id="map" role="img" aria-label="Map of the Safari Park paths. Drag to move, pinch to zoom, tap a place to go there."></canvas>
+<div id="top"><button id="spots" type="button"><span id="where">Main gate</span><em id="change" hidden>Change</em></button>
+<button id="sound" class="round" type="button" aria-pressed="true" aria-label="Turn the voice off"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.500 9.500z"/><path class="wave" d="M15.500 9a4.500 4.500 0 0 1 0 6M18.300 6.500a8 8 0 0 1 0 11"/><path class="cut" d="m16 9.500 5 5m0-5-5 5"/></svg></button></div>
+<div id="keys"><button id="plus" class="round" type="button" aria-label="Zoom in"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button><button id="minus" class="round" type="button" aria-label="Zoom out"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button><button id="center" class="round" type="button" aria-label="Center the map"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button></div>
+<div id="spot" hidden><span id="spotname"></span><div><button id="spotgo" type="button">Go here</button><button id="spotme" type="button">I’m here</button></div></div>
+<style>
+#sheet{position:fixed;left:0;right:0;bottom:0;max-width:640px;margin:0 auto;max-height:58dvh;overflow:auto;display:grid;gap:12px;padding:16px 16px 0;border-radius:24px 24px 0 0;background:var(--paper)}
+#sign{display:grid;grid-template-columns:60px minmax(0,1fr);gap:2px 14px;align-items:center}
+#arrow{grid-row:span 2;display:grid;place-items:center;width:60px;height:60px;border-radius:16px;background:#1463e0;color:#fff}#arrow svg{width:36px;height:36px}
+#do{font-weight:700;font-size:17px;line-height:1.2}#line{display:flex;align-items:baseline;gap:10px}#far{font-size:30px;line-height:1.1;font-weight:800;white-space:nowrap}#rest{color:var(--soft)}
+#moves{grid-column:1/-1;display:flex;gap:8px;margin-top:10px}#moves button{min-height:46px;border-radius:23px;background:var(--well);font-weight:700;padding:0 18px}#moves #next{flex:1;background:var(--blue);color:#fff}#moves button:disabled{opacity:.45}
+#sum{margin:0 0 6px;font-weight:700}#list{margin:0;padding:0;list-style:none}#list li{display:flex;gap:10px;align-items:center;min-height:32px}#list b{flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--well);font-size:13px}#list .now b{background:#c5221f;color:#fff}#list .now span{font-weight:700}#list .done{color:var(--soft);text-decoration:line-through}#list i{margin-left:auto;font-style:normal;color:var(--soft)}
+#you{margin:0;color:var(--soft)}#said{margin:2px 0 0;font-size:17px}
+.busy #said{animation:wait 1.2s ease-in-out infinite alternate}@keyframes wait{to{opacity:.45}}
+#form{display:flex;gap:8px;align-items:center}#ask{flex:1;min-height:52px;padding:0 18px;border-radius:26px;background:var(--well);font-size:17px}#ask::placeholder{color:var(--soft);opacity:1}
+#mic{flex:none;display:grid;place-items:center;width:52px;height:52px;border-radius:50%;background:var(--blue);color:#fff}#mic.on{background:#c5221f}
+#send{flex:none;display:grid;place-items:center;width:44px;height:52px;background:none;color:var(--link)}
+#dock{position:sticky;bottom:0;display:grid;gap:10px;margin:0 -16px;padding:4px 16px calc(12px + env(safe-area-inset-bottom));background:var(--paper)}
+#start h1{margin:0;font-size:22px;line-height:1.15}#start p{margin:6px 0 12px;color:var(--soft)}#golive{width:100%;min-height:52px;border-radius:26px;background:var(--blue);color:#fff;font-weight:700;font-size:17px}
+#mic{transition:transform .18s,background .18s}[data-mic=listening] #mic,[data-mic=opening] #mic{background:#c5221f;transform:scale(1.12)}#mic .sq{display:none}[data-mic=listening] #mic .mc,[data-mic=opening] #mic .mc{display:none}[data-mic=listening] #mic .sq,[data-mic=opening] #mic .sq{display:block}
+[data-mic=listening] #mic{animation:ring 1.4s ease-out infinite}@keyframes ring{from{box-shadow:0 0 0 0 #c5221f80}to{box-shadow:0 0 0 18px #c5221f00}}
+#hear{display:grid;gap:8px}#bars{display:flex;align-items:center;justify-content:center;gap:5px;height:44px}#bars i{width:5px;height:44px;border-radius:3px;background:#c5221f;transform:scaleY(.1)}
+#words{margin:0;min-height:30px;font-size:22px;line-height:1.3;font-weight:700;text-align:center}#hearline{display:flex;justify-content:space-between;align-items:center;color:var(--soft)}#hearline button{min-height:44px;padding:0 16px;border-radius:22px;background:var(--well);color:var(--ink);font-weight:700}
+[data-mic=listening] #chips,[data-mic=opening] #chips,[data-mic=listening] #credit,[data-mic=opening] #credit{display:none}
+[data-gps=weak] #spots::before,[data-gps=rough] #spots::before,[data-gps=asking] #spots::before{background:#d98200}[data-gps=off] #spots::before,[data-gps=denied] #spots::before,[data-gps=outside] #spots::before{background:#8a968f}[data-gps=on] #spots::before{animation:beat 1.8s ease-out infinite}@keyframes beat{from{box-shadow:0 0 0 0 #1463e090}to{box-shadow:0 0 0 11px #1463e000}}
+#hint{margin:0;color:var(--link);font-weight:600}
+#chips{display:flex;gap:8px;overflow-x:auto;margin:0 -16px;padding:0 16px;scrollbar-width:none}#chips button{flex:none;min-height:44px;padding:0 16px;border-radius:22px;background:var(--well);font-weight:600}
+.trip #credit{display:none}#credit{margin:0;font-size:13px;color:var(--soft)}#credit a{color:inherit}
+@media(min-width:900px){#sheet{left:20px;right:auto;bottom:20px;width:400px;border-radius:24px}}
+</style>
+<main id="sheet">
+<section id="start" hidden><h1>Live map of the Safari Park</h1><p id="why">Your blue dot follows you and each turn is read aloud. Your location stays on this phone.</p><button id="golive" type="button">Turn on live tracking</button></section>
+<section id="sign" hidden><div id="arrow"></div><div id="do"></div><div id="line"><span id="far"></span><span id="rest"></span></div><div id="moves"><button id="back" type="button">Back</button><button id="next" type="button">Next turn</button><button id="end" type="button">End</button></div></section>
+<section id="talk" hidden><p id="you"></p><p id="said" aria-live="polite"></p></section>
+<section id="stops" hidden><p id="sum"></p><ol id="list"></ol></section>
+<div id="dock"><form id="form"><button id="mic" type="button" aria-label="Talk"><svg class="sq" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/></svg><svg class="mc" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3"/></svg></button><input id="ask" type="text" placeholder="I wanna see the cheetahs" aria-label="Where do you want to go?" autocomplete="off" enterkeyhint="send"><button id="send" type="submit" aria-label="Send"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></form>
+<div id="hear" hidden><div id="bars" aria-hidden="true"></div><p id="words" aria-live="polite"></p><div id="hearline"><span id="state"></span><button id="stopmic" type="button">Cancel</button></div></div>
+<p id="hint" hidden></p>
+<div id="chips"></div>
+<p id="credit">Unofficial. North is up. Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a></p></div>
+</main>
+<style>
+dialog{width:min(480px,calc(100% - 24px));max-height:80dvh;padding:0;border:0;border-radius:24px;background:var(--paper);color:var(--ink)}dialog::backdrop{background:#0008}
+dialog header{position:sticky;top:0;display:flex;justify-content:space-between;align-items:center;padding:14px 14px 10px 20px;background:var(--paper)}dialog h2{margin:0;font-size:20px}dialog .round{background:var(--well)}
+#all{padding:0 12px 14px}#all button{display:flex;justify-content:space-between;gap:12px;align-items:center;width:100%;min-height:46px;padding:0 8px;background:none;text-align:left;font-weight:600}#all i{font-style:normal;font-weight:500;color:var(--soft)}
+</style>
+<dialog id="pick"><header><h2>Where are you?</h2><button id="shut" class="round" type="button" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header><div id="all"></div></dialog>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body></html>
